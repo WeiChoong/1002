@@ -23,15 +23,21 @@ interface GameState {
   isKeyChallengeActive: boolean;
   keyChallengeRequired: boolean;
   completedFoods: number;
+  specialMechanic: 'none' | 'double_click' | 'time_pressure' | 'rapid_fire';
+  doubleClickRequired: boolean;
+  timePressureBonus: number;
+  rapidFireMultiplier: number;
   
   // Actions
   startGame: () => void;
   resetGame: () => void;
   tick: () => void;
+  applyClick: (clickValue: number) => void;
   handleClick: () => void;
   handleKeyPress: () => void;
   nextFood: () => void;
   completeFood: () => void;
+  handleDoubleClick: () => void;
 }
 
 export const useGameState = create<GameState>()(
@@ -45,6 +51,10 @@ export const useGameState = create<GameState>()(
     isKeyChallengeActive: false,
     keyChallengeRequired: false,
     completedFoods: 0,
+    specialMechanic: 'none',
+    doubleClickRequired: false,
+    timePressureBonus: 0,
+    rapidFireMultiplier: 1,
 
     startGame: () => {
       const firstFood = generateRandomFood();
@@ -57,7 +67,11 @@ export const useGameState = create<GameState>()(
         clickProgress: 0,
         isKeyChallengeActive: false,
         keyChallengeRequired: false,
-        completedFoods: 0
+        completedFoods: 0,
+        specialMechanic: 'none',
+        doubleClickRequired: false,
+        timePressureBonus: 0,
+        rapidFireMultiplier: 1
       });
     },
 
@@ -71,7 +85,11 @@ export const useGameState = create<GameState>()(
         clickProgress: 0,
         isKeyChallengeActive: false,
         keyChallengeRequired: false,
-        completedFoods: 0
+        completedFoods: 0,
+        specialMechanic: 'none',
+        doubleClickRequired: false,
+        timePressureBonus: 0,
+        rapidFireMultiplier: 1
       });
     },
 
@@ -89,14 +107,14 @@ export const useGameState = create<GameState>()(
       set({ timeLeft: newTimeLeft });
     },
 
-    handleClick: () => {
+    applyClick: (clickValue: number) => {
       const state = get();
       if (!state.currentFood || state.isKeyChallengeActive) return;
 
       const { playHit } = useAudio.getState();
       playHit();
 
-      let newProgress = state.clickProgress + 1;
+      let newProgress = state.clickProgress + clickValue;
 
       // Random chance for key challenge (20% chance after every 10 clicks)
       const shouldTriggerKeyChallenge = 
@@ -118,6 +136,20 @@ export const useGameState = create<GameState>()(
       } else {
         set({ clickProgress: newProgress });
       }
+    },
+
+    handleClick: () => {
+      const state = get();
+      
+      // Calculate click value based on special mechanics
+      let clickValue = 1;
+      if (state.specialMechanic === 'rapid_fire') {
+        clickValue = state.rapidFireMultiplier;
+      } else if (state.specialMechanic === 'time_pressure') {
+        clickValue = state.timePressureBonus;
+      }
+
+      get().applyClick(clickValue);
     },
 
     handleKeyPress: () => {
@@ -178,12 +210,32 @@ export const useGameState = create<GameState>()(
     nextFood: () => {
       const state = get();
       const newFood = generateRandomFood(state.level);
+      
+      // Determine special mechanic based on level
+      let specialMechanic: 'none' | 'double_click' | 'time_pressure' | 'rapid_fire' = 'none';
+      if (state.level >= 3 && state.level % 3 === 0) {
+        const mechanics = ['double_click', 'time_pressure', 'rapid_fire'] as const;
+        specialMechanic = mechanics[Math.floor(Math.random() * mechanics.length)];
+      }
+      
       set({
         currentFood: newFood,
         clickProgress: 0,
         isKeyChallengeActive: false,
-        keyChallengeRequired: false
+        keyChallengeRequired: false,
+        specialMechanic,
+        doubleClickRequired: specialMechanic === 'double_click',
+        timePressureBonus: specialMechanic === 'time_pressure' ? 2 : 1,
+        rapidFireMultiplier: specialMechanic === 'rapid_fire' ? 2 : 1
       });
+    },
+
+    handleDoubleClick: () => {
+      const state = get();
+      if (!state.currentFood || !state.doubleClickRequired) return;
+      
+      // Double click counts as 2 clicks, using centralized logic
+      get().applyClick(2);
     }
   }))
 );
