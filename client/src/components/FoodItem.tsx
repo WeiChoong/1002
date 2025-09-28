@@ -207,13 +207,31 @@ export default function FoodItem({ food, progress, onClick }: FoodItemProps) {
         count={4}
       />
 
-      {/* Completion particle effects */}
-      <ParticleEffects 
+      {/* Enhanced completion celebration effects */}
+      <ParticleEffects
         trigger={completionParticles}
         x={0}
         y={0}
-        color="#FFD700"
-        count={12}
+        type="confetti"
+        count={15}
+      />
+      
+      <ParticleEffects
+        trigger={completionParticles}
+        x={0}
+        y={0}
+        type="food_celebration"
+        foodEmoji={food.emoji}
+        count={8}
+      />
+      
+      <ParticleEffects
+        trigger={completionParticles}
+        x={0}
+        y={-30}
+        type="score_burst"
+        scoreValue={food.points}
+        count={1}
       />
 
       {/* Level-based sparkle effects for high levels */}

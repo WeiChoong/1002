@@ -7,6 +7,11 @@ import FoodItem from "./FoodItem";
 import KeyChallenge from "./KeyChallenge";
 import HighScoreDisplay from "./HighScoreDisplay";
 import HighScoreSubmission from "./HighScoreSubmission";
+import GrandmaChallenge from "./GrandmaChallenge";
+import FlyComponent from "./FlyComponent";
+import SpeedGlovesIndicator from "./SpeedGlovesIndicator";
+import FastFoodDrops from "./FastFoodDrops";
+import CelebrationFlash from "./CelebrationFlash";
 import { Button } from "./ui/button";
 import { Card, CardContent } from "./ui/card";
 
@@ -23,7 +28,10 @@ export default function Game() {
     tick,
     handleClick,
     handleKeyPress,
-    resetGame
+    resetGame,
+    handleGameKeyPress,
+    isGrandmaChallenge,
+    isFrozen
   } = useGameState();
 
   const { toggleMute, isMuted } = useAudio();
@@ -63,20 +71,31 @@ export default function Game() {
   // Keyboard event listener
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (gamePhase !== 'playing') return;
+      
+      // 处理传统的W键挑战
       if (event.code === 'KeyW') {
         handleKeyPress();
+        return;
+      }
+      
+      // 处理奶奶挑战键盘序列：G, R, A, N, D, M, A
+      const grandmaKeys = ['KeyG', 'KeyR', 'KeyA', 'KeyN', 'KeyD', 'KeyM'];
+      if (grandmaKeys.includes(event.code)) {
+        const key = event.code.replace('Key', ''); // 移除'Key'前缀
+        handleGameKeyPress(key);
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleKeyPress]);
+  }, [handleKeyPress, handleGameKeyPress, gamePhase]);
 
   const handleFoodClick = useCallback(() => {
-    if (gamePhase === 'playing' && currentFood && !isKeyChallengeActive) {
+    if (gamePhase === 'playing' && currentFood && !isKeyChallengeActive && !isFrozen) {
       handleClick();
     }
-  }, [gamePhase, currentFood, isKeyChallengeActive, handleClick]);
+  }, [gamePhase, currentFood, isKeyChallengeActive, isFrozen, handleClick]);
 
   if (gamePhase === 'menu') {
     return (
@@ -208,7 +227,7 @@ export default function Game() {
             <MantouMan isEating={clickProgress > 0} />
           </div>
           
-          {currentFood && (
+          {currentFood && !isGrandmaChallenge && (
             <div className="relative z-20">
               <FoodItem 
                 food={currentFood}
@@ -220,7 +239,37 @@ export default function Game() {
         </div>
       </div>
 
+      {/* 传统按键挑战 */}
       {isKeyChallengeActive && <div className="relative z-30"><KeyChallenge /></div>}
+      
+      {/* 奶奶挑战 */}
+      <GrandmaChallenge />
+      
+      {/* 苍蝇 */}
+      <FlyComponent />
+      
+      {/* 加速手套指示器 */}
+      <SpeedGlovesIndicator />
+      
+      {/* 快速掉落食物 */}
+      <FastFoodDrops />
+      
+      {/* 庆祝闪光效果 */}
+      <CelebrationFlash 
+        trigger={false} // 暂时设为false，稍后添加触发逻辑
+        type="food_complete" 
+      />
+      
+      {/* 冻结覆盖层 */}
+      {isFrozen && (
+        <div className="fixed inset-0 bg-blue-500/30 z-45 flex items-center justify-center">
+          <div className="bg-white/90 p-6 rounded-xl border-4 border-blue-500 text-center">
+            <div className="text-4xl mb-2">❄️</div>
+            <div className="text-xl font-bold text-blue-700">冻结中...</div>
+            <div className="text-sm text-blue-600">错过快速食物的惩罚</div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

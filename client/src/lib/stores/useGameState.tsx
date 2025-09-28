@@ -31,6 +31,23 @@ interface GameState {
   gameStartTime: number;
   totalSpecialChallengesCompleted: number;
   
+  // New mechanics
+  isGrandmaChallenge: boolean;
+  grandmaClicksNeeded: number;
+  grandmaClicksDone: number;
+  grandmaTimeLeft: number;
+  grandmaKeysPressed: string[];
+  grandmaKeysRequired: string[];
+  
+  flies: { id: string; x: number; y: number; life: number }[];
+  
+  hasSpeedGloves: boolean;
+  speedGlovesTimeLeft: number;
+  
+  fastFoodDrops: { id: string; x: number; y: number; timeLeft: number; emoji: string }[];
+  isFrozen: boolean;
+  frozenTimeLeft: number;
+  
   // High Score data
   topHighScores: HighScore[];
   recentHighScores: HighScore[];
@@ -48,6 +65,17 @@ interface GameState {
   completeFood: () => void;
   handleDoubleClick: () => void;
   
+  // New mechanics actions
+  startGrandmaChallenge: () => void;
+  handleGrandmaClick: () => void;
+  handleGrandmaKey: (key: string) => void;
+  spawnFly: () => void;
+  clickFly: (flyId: string) => void;
+  activateSpeedGloves: () => void;
+  spawnFastFood: () => void;
+  clickFastFood: (foodId: string) => void;
+  handleGameKeyPress: (key: string) => void;
+  
   // High Score actions
   submitHighScore: (playerName: string) => Promise<void>;
   loadTopHighScores: () => Promise<void>;
@@ -60,7 +88,7 @@ export const useGameState = create<GameState>()(
     gamePhase: "menu",
     level: 1,
     score: 0,
-    timeLeft: 15 * 60, // 15 minutes in seconds
+    timeLeft: 5 * 60, // 第一关5分钟
     currentFood: null,
     clickProgress: 0,
     isKeyChallengeActive: false,
@@ -72,6 +100,23 @@ export const useGameState = create<GameState>()(
     rapidFireMultiplier: 1,
     gameStartTime: 0,
     totalSpecialChallengesCompleted: 0,
+    
+    // New mechanics initial state
+    isGrandmaChallenge: false,
+    grandmaClicksNeeded: 30,
+    grandmaClicksDone: 0,
+    grandmaTimeLeft: 15,
+    grandmaKeysPressed: [],
+    grandmaKeysRequired: ['G', 'R', 'A', 'N', 'D', 'M', 'A'],
+    
+    flies: [],
+    
+    hasSpeedGloves: false,
+    speedGlovesTimeLeft: 0,
+    
+    fastFoodDrops: [],
+    isFrozen: false,
+    frozenTimeLeft: 0,
     
     // High Score initial state
     topHighScores: [],
@@ -85,7 +130,7 @@ export const useGameState = create<GameState>()(
         gamePhase: "playing",
         level: 1,
         score: 0,
-        timeLeft: 15 * 60,
+        timeLeft: 5 * 60, // 第一关5分钟
         currentFood: firstFood,
         clickProgress: 0,
         isKeyChallengeActive: false,
@@ -96,7 +141,19 @@ export const useGameState = create<GameState>()(
         timePressureBonus: 0,
         rapidFireMultiplier: 1,
         gameStartTime: Date.now(),
-        totalSpecialChallengesCompleted: 0
+        totalSpecialChallengesCompleted: 0,
+        
+        // 重置新功能状态
+        isGrandmaChallenge: false,
+        grandmaClicksDone: 0,
+        grandmaTimeLeft: 15,
+        grandmaKeysPressed: [],
+        flies: [],
+        hasSpeedGloves: false,
+        speedGlovesTimeLeft: 0,
+        fastFoodDrops: [],
+        isFrozen: false,
+        frozenTimeLeft: 0
       });
     },
 
@@ -105,7 +162,7 @@ export const useGameState = create<GameState>()(
         gamePhase: "menu",
         level: 1,
         score: 0,
-        timeLeft: 15 * 60,
+        timeLeft: 5 * 60, // 第一关5分钟
         currentFood: null,
         clickProgress: 0,
         isKeyChallengeActive: false,
@@ -116,7 +173,19 @@ export const useGameState = create<GameState>()(
         timePressureBonus: 0,
         rapidFireMultiplier: 1,
         gameStartTime: 0,
-        totalSpecialChallengesCompleted: 0
+        totalSpecialChallengesCompleted: 0,
+        
+        // 重置新功能状态
+        isGrandmaChallenge: false,
+        grandmaClicksDone: 0,
+        grandmaTimeLeft: 15,
+        grandmaKeysPressed: [],
+        flies: [],
+        hasSpeedGloves: false,
+        speedGlovesTimeLeft: 0,
+        fastFoodDrops: [],
+        isFrozen: false,
+        frozenTimeLeft: 0
       });
     },
 
@@ -131,12 +200,103 @@ export const useGameState = create<GameState>()(
         return;
       }
 
-      set({ timeLeft: newTimeLeft });
+      let updates: Partial<GameState> = { timeLeft: newTimeLeft };
+
+      // 处理奶奶挑战计时器
+      if (state.isGrandmaChallenge) {
+        const newGrandmaTimeLeft = state.grandmaTimeLeft - 1;
+        if (newGrandmaTimeLeft <= 0) {
+          // 奶奶挑战时间结束，失败
+          updates = {
+            ...updates,
+            isGrandmaChallenge: false,
+            grandmaClicksDone: 0,
+            grandmaTimeLeft: 15,
+            grandmaKeysPressed: []
+          };
+          // 进入下一个食物
+          setTimeout(() => get().nextFood(), 100);
+        } else {
+          updates.grandmaTimeLeft = newGrandmaTimeLeft;
+        }
+      }
+
+      // 处理苍蝇生命
+      if (state.flies.length > 0) {
+        const updatedFlies = state.flies.map(fly => ({
+          ...fly,
+          life: fly.life - 1
+        })).filter(fly => {
+          if (fly.life <= 0) {
+            // 苍蝇消失，扣除60秒
+            updates.timeLeft = Math.max(0, (updates.timeLeft || newTimeLeft) - 60);
+            return false;
+          }
+          return true;
+        });
+        updates.flies = updatedFlies;
+      }
+
+      // 处理加速手套计时器
+      if (state.hasSpeedGloves) {
+        const newSpeedGlovesTimeLeft = state.speedGlovesTimeLeft - 1;
+        if (newSpeedGlovesTimeLeft <= 0) {
+          updates.hasSpeedGloves = false;
+          updates.speedGlovesTimeLeft = 0;
+        } else {
+          updates.speedGlovesTimeLeft = newSpeedGlovesTimeLeft;
+        }
+      }
+
+      // 处理快速食物计时器
+      if (state.fastFoodDrops.length > 0) {
+        const updatedFastFoodDrops = state.fastFoodDrops.map(food => ({
+          ...food,
+          timeLeft: food.timeLeft - 1
+        })).filter(food => {
+          if (food.timeLeft <= 0) {
+            // 快速食物过期，冻结玩家6秒
+            updates.isFrozen = true;
+            updates.frozenTimeLeft = 6;
+            return false;
+          }
+          return true;
+        });
+        updates.fastFoodDrops = updatedFastFoodDrops;
+      }
+
+      // 处理冻结计时器
+      if (state.isFrozen) {
+        const newFrozenTimeLeft = state.frozenTimeLeft - 1;
+        if (newFrozenTimeLeft <= 0) {
+          updates.isFrozen = false;
+          updates.frozenTimeLeft = 0;
+        } else {
+          updates.frozenTimeLeft = newFrozenTimeLeft;
+        }
+      }
+
+      // 随机生成苍蝇（5%几率每秒）
+      if (Math.random() < 0.05 && state.flies.length === 0) {
+        get().spawnFly();
+      }
+
+      // 随机生成快速食物（3%几率每秒）
+      if (Math.random() < 0.03 && state.fastFoodDrops.length === 0 && !state.isGrandmaChallenge) {
+        get().spawnFastFood();
+      }
+
+      // 随机生成加速手套（2%几率每秒）
+      if (Math.random() < 0.02 && !state.hasSpeedGloves && !state.isGrandmaChallenge) {
+        get().activateSpeedGloves();
+      }
+
+      set(updates);
     },
 
     applyClick: (clickValue: number, skipSound: boolean = false) => {
       const state = get();
-      if (!state.currentFood || state.isKeyChallengeActive) return;
+      if (!state.currentFood || state.isKeyChallengeActive || state.isFrozen) return;
 
       if (!skipSound) {
         const { playHit } = useAudio.getState();
@@ -170,12 +330,20 @@ export const useGameState = create<GameState>()(
     handleClick: () => {
       const state = get();
       
+      // 检查是否冻结
+      if (state.isFrozen) return;
+      
       // Calculate click value based on special mechanics
       let clickValue = 1;
       if (state.specialMechanic === 'rapid_fire') {
         clickValue = state.rapidFireMultiplier;
       } else if (state.specialMechanic === 'time_pressure') {
         clickValue = state.timePressureBonus;
+      }
+      
+      // 加速手套效果：点击次数翻倍
+      if (state.hasSpeedGloves) {
+        clickValue *= 2;
       }
 
       get().applyClick(clickValue);
@@ -213,32 +381,41 @@ export const useGameState = create<GameState>()(
       const newScore = state.score + state.currentFood.points;
       const newCompletedFoods = state.completedFoods + 1;
       
-      // Check for level up (every 3 foods)
-      const newLevel = Math.floor(newCompletedFoods / 3) + 1;
-      const leveledUp = newLevel > state.level;
+      // 每个食物完成就是一关
+      const newLevel = newCompletedFoods + 1;
+      
+      // Play level completion sound
+      const { playLevelComplete } = useAudio.getState();
+      playLevelComplete();
+      
+      // 计算新关卡时间：第一关5分钟，每关减少30秒，最少30秒
+      const baseTime = 5 * 60; // 5分钟
+      const reductionPerLevel = 30; // 每关减少30秒
+      const minTime = 30; // 最少30秒
+      const newTimeLeft = Math.max(minTime, baseTime - (newLevel - 1) * reductionPerLevel);
+      
+      // 检查是否是奶奶挑战关卡（每2关）
+      const shouldTriggerGrandmaChallenge = newLevel % 2 === 0;
+      
+      set({ 
+        level: newLevel,
+        timeLeft: newTimeLeft,
+        score: newScore,
+        completedFoods: newCompletedFoods,
+        isGrandmaChallenge: shouldTriggerGrandmaChallenge,
+        grandmaClicksDone: shouldTriggerGrandmaChallenge ? 0 : state.grandmaClicksDone,
+        grandmaTimeLeft: shouldTriggerGrandmaChallenge ? 15 : state.grandmaTimeLeft,
+        grandmaKeysPressed: shouldTriggerGrandmaChallenge ? [] : state.grandmaKeysPressed,
+      });
 
-      if (leveledUp) {
-        // Play level completion sound
-        const { playLevelComplete } = useAudio.getState();
-        playLevelComplete();
-        
-        // Reduce time limit by 2 minutes each level, minimum 3 minutes
-        const maxTime = Math.max(3 * 60, 15 * 60 - (newLevel - 1) * 2 * 60);
-        set({ 
-          level: newLevel,
-          timeLeft: maxTime,
-          score: newScore,
-          completedFoods: newCompletedFoods
-        });
+      const updatedState = get();
+      
+      // 如果是奶奶挑战关卡，启动奶奶挑战，否则进入下一个食物
+      if (shouldTriggerGrandmaChallenge) {
+        updatedState.startGrandmaChallenge();
       } else {
-        set({ 
-          score: newScore,
-          completedFoods: newCompletedFoods
-        });
+        updatedState.nextFood();
       }
-
-      // Generate next food
-      get().nextFood();
     },
 
     nextFood: () => {
@@ -341,6 +518,163 @@ export const useGameState = create<GameState>()(
         set({ playerBestScore: bestScore });
       } catch (error) {
         console.error("Failed to load player best score:", error);
+      }
+    },
+
+    // 新功能方法实现
+    startGrandmaChallenge: () => {
+      const { playSpecialMechanic } = useAudio.getState();
+      playSpecialMechanic('grandma_challenge');
+      
+      set({
+        isGrandmaChallenge: true,
+        grandmaClicksDone: 0,
+        grandmaTimeLeft: 15,
+        grandmaKeysPressed: [],
+        currentFood: {
+          emoji: '🍲',
+          name: '奶奶特制汤',
+          requiredClicks: 30,
+          points: 500,
+          size: 3, // 比饅頭人大两倍
+          color: '#D2691E'
+        }
+      });
+    },
+
+    handleGrandmaClick: () => {
+      const state = get();
+      if (!state.isGrandmaChallenge || state.isFrozen) return;
+      
+      const { playHit } = useAudio.getState();
+      playHit();
+      
+      // 计算点击值（考虑加速手套）
+      const clickValue = state.hasSpeedGloves ? 2 : 1;
+      const newClicksDone = state.grandmaClicksDone + clickValue;
+      
+      set({ grandmaClicksDone: newClicksDone });
+      
+      // 检查是否完成奶奶挑战
+      if (newClicksDone >= 30 && state.grandmaKeysPressed.length >= 7) {
+        get().completeGrandmaChallenge();
+      }
+    },
+
+    handleGrandmaKey: (key: string) => {
+      const state = get();
+      if (!state.isGrandmaChallenge || state.isFrozen) return;
+      
+      const nextRequiredKey = state.grandmaKeysRequired[state.grandmaKeysPressed.length];
+      if (key.toUpperCase() === nextRequiredKey) {
+        const { playHit } = useAudio.getState();
+        playHit('key', 'key_press');
+        
+        const newKeysPressed = [...state.grandmaKeysPressed, key.toUpperCase()];
+        set({ grandmaKeysPressed: newKeysPressed });
+        
+        // 检查是否完成奶奶挑战
+        if (state.grandmaClicksDone >= 30 && newKeysPressed.length >= 7) {
+          get().completeGrandmaChallenge();
+        }
+      }
+    },
+
+    completeGrandmaChallenge: () => {
+      const { playSuccess } = useAudio.getState();
+      playSuccess();
+      
+      const bonusScore = 1000; // 奶奶挑战额外分数
+      
+      set(state => ({
+        isGrandmaChallenge: false,
+        score: state.score + bonusScore,
+        totalSpecialChallengesCompleted: state.totalSpecialChallengesCompleted + 1
+      }));
+      
+      // 进入下一个食物
+      get().nextFood();
+    },
+
+    spawnFly: () => {
+      const state = get();
+      if (state.flies.length >= 1) return; // 最多1只苍蝇
+      
+      const newFly = {
+        id: Date.now().toString(),
+        x: Math.random() * 80 + 10, // 10-90% screen width
+        y: Math.random() * 80 + 10, // 10-90% screen height
+        life: 10 // 10秒后自动消失
+      };
+      
+      set(state => ({
+        flies: [...state.flies, newFly]
+      }));
+    },
+
+    clickFly: (flyId: string) => {
+      const { playHit } = useAudio.getState();
+      playHit('fly', 'swat');
+      
+      set(state => ({
+        flies: state.flies.filter(fly => fly.id !== flyId)
+      }));
+    },
+
+    activateSpeedGloves: () => {
+      const { playSpecialMechanic } = useAudio.getState();
+      playSpecialMechanic('power_up');
+      
+      set({
+        hasSpeedGloves: true,
+        speedGlovesTimeLeft: 10
+      });
+    },
+
+    spawnFastFood: () => {
+      const fastFoodEmojis = ['🍟', '🍔', '🌭', '🍕', '🥪'];
+      const newFastFood = {
+        id: Date.now().toString(),
+        x: Math.random() * 80 + 10,
+        y: Math.random() * 80 + 10,
+        timeLeft: 3,
+        emoji: fastFoodEmojis[Math.floor(Math.random() * fastFoodEmojis.length)]
+      };
+      
+      set(state => ({
+        fastFoodDrops: [...state.fastFoodDrops, newFastFood]
+      }));
+    },
+
+    clickFastFood: (foodId: string) => {
+      const state = get();
+      const food = state.fastFoodDrops.find(f => f.id === foodId);
+      if (!food) return;
+      
+      const { playSuccess } = useAudio.getState();
+      playSuccess();
+      
+      // 获得额外分数
+      const bonusScore = 100;
+      
+      set(state => ({
+        fastFoodDrops: state.fastFoodDrops.filter(f => f.id !== foodId),
+        score: state.score + bonusScore
+      }));
+    },
+
+    handleGameKeyPress: (key: string) => {
+      const state = get();
+      
+      // 如果是奶奶挑战，处理奶奶按键
+      if (state.isGrandmaChallenge) {
+        get().handleGrandmaKey(key);
+        return;
+      }
+      
+      // 其他按键处理
+      if (state.keyChallengeRequired) {
+        get().handleKeyPress();
       }
     }
   }))
