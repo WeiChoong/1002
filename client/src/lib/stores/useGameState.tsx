@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { subscribeWithSelector } from "zustand/middleware";
 import { useAudio } from "./useAudio";
 import { generateRandomFood } from "../gameLogic";
+import { highScoreAPI, type HighScore, type InsertHighScore } from "../api/highScores";
 
 export interface Food {
   id: string;
@@ -27,6 +28,14 @@ interface GameState {
   doubleClickRequired: boolean;
   timePressureBonus: number;
   rapidFireMultiplier: number;
+  gameStartTime: number;
+  totalSpecialChallengesCompleted: number;
+  
+  // High Score data
+  topHighScores: HighScore[];
+  recentHighScores: HighScore[];
+  playerBestScore: HighScore | null;
+  isLoadingHighScores: boolean;
   
   // Actions
   startGame: () => void;
@@ -38,6 +47,12 @@ interface GameState {
   nextFood: () => void;
   completeFood: () => void;
   handleDoubleClick: () => void;
+  
+  // High Score actions
+  submitHighScore: (playerName: string) => Promise<void>;
+  loadTopHighScores: () => Promise<void>;
+  loadRecentHighScores: () => Promise<void>;
+  loadPlayerBestScore: (playerName: string) => Promise<void>;
 }
 
 export const useGameState = create<GameState>()(
@@ -55,6 +70,14 @@ export const useGameState = create<GameState>()(
     doubleClickRequired: false,
     timePressureBonus: 0,
     rapidFireMultiplier: 1,
+    gameStartTime: 0,
+    totalSpecialChallengesCompleted: 0,
+    
+    // High Score initial state
+    topHighScores: [],
+    recentHighScores: [],
+    playerBestScore: null,
+    isLoadingHighScores: false,
 
     startGame: () => {
       const firstFood = generateRandomFood();
@@ -71,7 +94,9 @@ export const useGameState = create<GameState>()(
         specialMechanic: 'none',
         doubleClickRequired: false,
         timePressureBonus: 0,
-        rapidFireMultiplier: 1
+        rapidFireMultiplier: 1,
+        gameStartTime: Date.now(),
+        totalSpecialChallengesCompleted: 0
       });
     },
 
@@ -89,7 +114,9 @@ export const useGameState = create<GameState>()(
         specialMechanic: 'none',
         doubleClickRequired: false,
         timePressureBonus: 0,
-        rapidFireMultiplier: 1
+        rapidFireMultiplier: 1,
+        gameStartTime: 0,
+        totalSpecialChallengesCompleted: 0
       });
     },
 
@@ -163,7 +190,8 @@ export const useGameState = create<GameState>()(
 
       set({
         isKeyChallengeActive: false,
-        keyChallengeRequired: false
+        keyChallengeRequired: false,
+        totalSpecialChallengesCompleted: state.totalSpecialChallengesCompleted + 1
       });
 
       // Continue with the click after successful key challenge
@@ -248,8 +276,72 @@ export const useGameState = create<GameState>()(
       const { playDoubleClick } = useAudio.getState();
       playDoubleClick();
       
+      // Track special challenge completion
+      set({ totalSpecialChallengesCompleted: state.totalSpecialChallengesCompleted + 1 });
+      
       // Double click counts as 2 clicks, skip regular sound since we played double click sound
       get().applyClick(2, true);
+    },
+
+    // High Score action implementations
+    submitHighScore: async (playerName: string) => {
+      const state = get();
+      if (state.gamePhase !== "gameOver") return;
+
+      const timePlayedSeconds = Math.floor((Date.now() - state.gameStartTime) / 1000);
+      
+      const highScoreData: InsertHighScore = {
+        playerName,
+        score: state.score,
+        levelReached: state.level,
+        foodsEaten: state.completedFoods,
+        timePlayedSeconds,
+        specialChallengesCompleted: state.totalSpecialChallengesCompleted
+      };
+
+      try {
+        const newHighScore = await highScoreAPI.addHighScore(highScoreData);
+        
+        // Update the high score lists
+        set(state => ({
+          topHighScores: [...state.topHighScores, newHighScore].sort((a, b) => b.score - a.score).slice(0, 10),
+          recentHighScores: [newHighScore, ...state.recentHighScores].slice(0, 10),
+          playerBestScore: !state.playerBestScore || newHighScore.score > state.playerBestScore.score ? newHighScore : state.playerBestScore
+        }));
+      } catch (error) {
+        console.error("Failed to submit high score:", error);
+      }
+    },
+
+    loadTopHighScores: async () => {
+      set({ isLoadingHighScores: true });
+      try {
+        const topScores = await highScoreAPI.getTopHighScores(10);
+        set({ topHighScores: topScores, isLoadingHighScores: false });
+      } catch (error) {
+        console.error("Failed to load top high scores:", error);
+        set({ isLoadingHighScores: false });
+      }
+    },
+
+    loadRecentHighScores: async () => {
+      set({ isLoadingHighScores: true });
+      try {
+        const recentScores = await highScoreAPI.getRecentHighScores(10);
+        set({ recentHighScores: recentScores, isLoadingHighScores: false });
+      } catch (error) {
+        console.error("Failed to load recent high scores:", error);
+        set({ isLoadingHighScores: false });
+      }
+    },
+
+    loadPlayerBestScore: async (playerName: string) => {
+      try {
+        const bestScore = await highScoreAPI.getPlayerBestScore(playerName);
+        set({ playerBestScore: bestScore });
+      } catch (error) {
+        console.error("Failed to load player best score:", error);
+      }
     }
   }))
 );
