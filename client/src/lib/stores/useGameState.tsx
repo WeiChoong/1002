@@ -32,7 +32,7 @@ interface GameState {
   startGame: () => void;
   resetGame: () => void;
   tick: () => void;
-  applyClick: (clickValue: number) => void;
+  applyClick: (clickValue: number, skipSound?: boolean) => void;
   handleClick: () => void;
   handleKeyPress: () => void;
   nextFood: () => void;
@@ -107,12 +107,14 @@ export const useGameState = create<GameState>()(
       set({ timeLeft: newTimeLeft });
     },
 
-    applyClick: (clickValue: number) => {
+    applyClick: (clickValue: number, skipSound: boolean = false) => {
       const state = get();
       if (!state.currentFood || state.isKeyChallengeActive) return;
 
-      const { playHit } = useAudio.getState();
-      playHit();
+      if (!skipSound) {
+        const { playHit } = useAudio.getState();
+        playHit(state.currentFood.name, state.specialMechanic);
+      }
 
       let newProgress = state.clickProgress + clickValue;
 
@@ -188,6 +190,10 @@ export const useGameState = create<GameState>()(
       const leveledUp = newLevel > state.level;
 
       if (leveledUp) {
+        // Play level completion sound
+        const { playLevelComplete } = useAudio.getState();
+        playLevelComplete();
+        
         // Reduce time limit by 2 minutes each level, minimum 3 minutes
         const maxTime = Math.max(3 * 60, 15 * 60 - (newLevel - 1) * 2 * 60);
         set({ 
@@ -216,6 +222,10 @@ export const useGameState = create<GameState>()(
       if (state.level >= 3 && state.level % 3 === 0) {
         const mechanics = ['double_click', 'time_pressure', 'rapid_fire'] as const;
         specialMechanic = mechanics[Math.floor(Math.random() * mechanics.length)];
+        
+        // Play special mechanic announcement sound
+        const { playSpecialMechanic } = useAudio.getState();
+        setTimeout(() => playSpecialMechanic(specialMechanic), 500); // Delay slightly for better UX
       }
       
       set({
@@ -234,8 +244,12 @@ export const useGameState = create<GameState>()(
       const state = get();
       if (!state.currentFood || !state.doubleClickRequired) return;
       
-      // Double click counts as 2 clicks, using centralized logic
-      get().applyClick(2);
+      // Play special double click sound
+      const { playDoubleClick } = useAudio.getState();
+      playDoubleClick();
+      
+      // Double click counts as 2 clicks, skip regular sound since we played double click sound
+      get().applyClick(2, true);
     }
   }))
 );
