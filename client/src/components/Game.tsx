@@ -124,24 +124,28 @@ export default function Game() {
   }
 
   return (
-    <div className="w-full h-full relative">
+    <div className="w-full h-full relative z-10">
       <GameUI />
       
       <div className="absolute inset-0 flex items-center justify-center">
-        <div className="flex items-center space-x-8">
-          <MantouMan isEating={clickProgress > 0} />
+        <div className="flex items-center space-x-8 relative">
+          <div className="relative z-20">
+            <MantouMan isEating={clickProgress > 0} />
+          </div>
           
           {currentFood && (
-            <FoodItem 
-              food={currentFood}
-              progress={clickProgress}
-              onClick={handleFoodClick}
-            />
+            <div className="relative z-20">
+              <FoodItem 
+                food={currentFood}
+                progress={clickProgress}
+                onClick={handleFoodClick}
+              />
+            </div>
           )}
         </div>
       </div>
 
-      {isKeyChallengeActive && <KeyChallenge />}
+      {isKeyChallengeActive && <div className="relative z-30"><KeyChallenge /></div>}
     </div>
   );
 }

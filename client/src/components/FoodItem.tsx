@@ -9,7 +9,7 @@ interface FoodItemProps {
 }
 
 export default function FoodItem({ food, progress, onClick }: FoodItemProps) {
-  const { specialMechanic, doubleClickRequired, handleDoubleClick } = useGameState();
+  const { specialMechanic, doubleClickRequired, handleDoubleClick, level } = useGameState();
   const [previousProgress, setPreviousProgress] = useState(progress);
   const [showBiteParticles, setShowBiteParticles] = useState(false);
   const [completionParticles, setCompletionParticles] = useState(false);
@@ -79,15 +79,27 @@ export default function FoodItem({ food, progress, onClick }: FoodItemProps) {
   };
 
   const getSpecialEffect = () => {
+    let baseEffect = '';
+    
+    // Level-based visual enhancements
+    if (level >= 10) {
+      baseEffect = 'shadow-2xl filter drop-shadow-lg ';
+    } else if (level >= 7) {
+      baseEffect = 'shadow-xl filter drop-shadow-md ';
+    } else if (level >= 4) {
+      baseEffect = 'shadow-lg ';
+    }
+    
+    // Special mechanic effects
     switch (specialMechanic) {
       case 'double_click':
-        return 'shadow-2xl ring-4 ring-blue-400 ring-opacity-75';
+        return baseEffect + 'ring-4 ring-blue-400 ring-opacity-75';
       case 'time_pressure':
-        return 'shadow-2xl ring-4 ring-yellow-400 ring-opacity-75 animate-pulse';
+        return baseEffect + 'ring-4 ring-yellow-400 ring-opacity-75 animate-pulse';
       case 'rapid_fire':
-        return 'shadow-2xl ring-4 ring-red-400 ring-opacity-75';
+        return baseEffect + 'ring-4 ring-red-400 ring-opacity-75';
       default:
-        return '';
+        return baseEffect;
     }
   };
 
@@ -203,6 +215,26 @@ export default function FoodItem({ food, progress, onClick }: FoodItemProps) {
         color="#FFD700"
         count={12}
       />
+
+      {/* Level-based sparkle effects for high levels */}
+      {level >= 5 && (
+        <div className="absolute inset-0 pointer-events-none">
+          {Array.from({ length: Math.min(level - 4, 8) }).map((_, i) => (
+            <div
+              key={`sparkle-${i}`}
+              className="absolute text-yellow-300 animate-ping opacity-60"
+              style={{
+                left: `${15 + i * 12}%`,
+                top: `${10 + (i % 3) * 25}%`,
+                animationDelay: `${i * 0.4}s`,
+                animationDuration: '2s'
+              }}
+            >
+              ✨
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

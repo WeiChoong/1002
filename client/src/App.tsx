@@ -1,6 +1,7 @@
 import { Suspense, useEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import Game from "./components/Game";
+import DynamicBackground from "./components/DynamicBackground";
 import { useAudio } from "./lib/stores/useAudio";
 import "@fontsource/inter";
 import "./index.css";
@@ -37,9 +38,10 @@ function App() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <div className="w-full h-screen bg-gradient-to-b from-orange-200 to-yellow-100 overflow-hidden">
+      <div className="w-full h-screen relative overflow-hidden">
+        <DynamicBackground />
         <Suspense fallback={
-          <div className="w-full h-full flex items-center justify-center">
+          <div className="w-full h-full flex items-center justify-center relative z-10">
             <div className="text-2xl font-bold text-orange-800">Loading...</div>
           </div>
         }>
